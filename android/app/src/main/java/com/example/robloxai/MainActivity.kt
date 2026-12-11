@@ -148,13 +148,14 @@ private fun startTask(base: String, prompt: String, ratio: String, seconds: Int,
 private fun pollTask(base: String, id: String, update: (String) -> Unit, done: (String) -> Unit, fail: (String) -> Unit) {
     val handler = android.os.Handler(android.os.Looper.getMainLooper())
     var tries = 0
-    val job = object : Runnable {
+    lateinit var job: Runnable
+    job = object : Runnable {
         override fun run() {
             tries++
             val request = Request.Builder().url("${base.trimEnd('/')}/api/tasks/$id").get().build()
             client.newCall(request).enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    if (tries < 60) handler.postDelayed(this@object, 12000) else handler.post { fail("Network timeout.") }
+                    if (tries < 60) handler.postDelayed(job, 12000) else handler.post { fail("Network timeout.") }
                 }
                 override fun onResponse(call: Call, response: Response) {
                     val obj = try { JSONObject(response.body?.string().orEmpty()) } catch (_: Exception) { JSONObject() }
@@ -168,7 +169,7 @@ private fun pollTask(base: String, id: String, update: (String) -> Unit, done: (
                             "failed" -> fail(obj.optString("message", "Video generation failed."))
                             else -> {
                                 update("Generating video... (check $tries)")
-                                if (tries < 60) handler.postDelayed(this@object, 12000) else fail("Timed out. Check the task later.")
+                                if (tries < 60) handler.postDelayed(job, 12000) else fail("Timed out. Check the task later.")
                             }
                         }
                     }
@@ -182,9 +183,9 @@ private fun pollTask(base: String, id: String, update: (String) -> Unit, done: (
 @Composable
 private fun VideoPreview(url: String) {
     val context = LocalContext.current
-    val player = remember(url) { ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare() } }
-    DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView(factory = { PlayerView(it).apply { player = this@apply.player; useController = true } }, modifier = Modifier.fillMaxWidth().height(220.dp))
+    val exoPlayer = remember(url) { ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare() } }
+    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
+    AndroidView(factory = { ctx -> PlayerView(ctx).apply { this.player = exoPlayer; useController = true } }, modifier = Modifier.fillMaxWidth().height(220.dp))
 }
 
 private fun saveVideo(context: Context, url: String) {
